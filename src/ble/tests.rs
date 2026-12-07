@@ -162,3 +162,45 @@ fn test_clock_synchronization() {
     assert_eq!(a2.pc_instant, t0_pc + Duration::from_millis(500));
     assert_eq!(a2.estimated_jitter_ms, 50); // 550 - 500 = 50ms de retraso BLE
 }
+
+#[test]
+fn test_gan_20byte_overlapping_packet_roundtrip() {
+    let mac: [u8; 6] = [0x54, 0x6C, 0x50, 0x9D, 0xE7, 0xD6];
+    let cipher = GanCipher::new(mac);
+
+    let mut packet = [0u8; 20];
+    packet[0] = 0x01; // HEADER_MOVE
+    packet[1] = 0x05; // R
+    packet[2] = 0x00; // CW
+    packet[3..7].copy_from_slice(&123456u32.to_be_bytes());
+    packet[7..9].copy_from_slice(&7u16.to_be_bytes());
+    packet[19] = 0xED;
+
+    let encrypted = cipher.encrypt_gan_packet(&packet).expect("Encrypt 20B failed");
+    assert_eq!(encrypted.len(), 20);
+    assert_ne!(encrypted, packet);
+
+    let decrypted = cipher.decrypt_gan_packet(&encrypted).expect("Decrypt 20B failed");
+    assert_eq!(decrypted, packet);
+}
+
+#[test]
+fn test_decrypt_real_gani4_packet() {
+    let mac: [u8; 6] = [0x54, 0x6C, 0x50, 0x9D, 0xE7, 0xD6];
+    let cipher = GanCipher::new(mac);
+    let ciphertext = [
+        0x1B, 0x55, 0x0F, 0x44, 0x84, 0xCF, 0xC4, 0x7D,
+        0x97, 0xFF, 0xF9, 0x36, 0x58, 0xF9, 0x1F, 0x16,
+        0xD7, 0xB0, 0x10, 0xE0,
+    ];
+
+    let decrypted = cipher.decrypt_gan_packet(&ciphertext).expect("Decryption of real packet failed");
+    assert_eq!(decrypted.len(), 20);
+
+    let opcode = decrypted[0];
+    assert!(
+        opcode == 0x01 || opcode == 0x02 || opcode == 0x03 || opcode == 0xEC || opcode == 0xED || opcode == 0xEF,
+        "Opcode inválido de GAN Gen4: 0x{:02X}",
+        opcode
+    );
+}

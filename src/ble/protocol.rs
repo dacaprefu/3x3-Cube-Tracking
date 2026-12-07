@@ -244,7 +244,7 @@ pub fn decode_packet(data: &[u8]) -> Result<GanEvent, BleError> {
                 facelets,
             }))
         }
-        HEADER_GYRO => {
+        HEADER_GYRO | 0xEC => {
             // Cabecera (1) + Timestamp (4) + Quat (8) + AngVel (6) = 19 bytes
             if data.len() < 19 {
                 return Err(BleError::InvalidPacketLength {
