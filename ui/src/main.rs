@@ -13,8 +13,9 @@ use components::{
     CenterTelemetryPanel, HistoryView, LeftSessionPanel, RightCoachPanel, TopBar,
 };
 use models::{
-    default_solved_stickers, AppTheme, BleUiState, CoachMode, CubeMovePayload,
-    CubeTelemetryPayload, ScrambleStateDto, SolveEntry, SolveReportDto, TimerState, UiTab,
+    default_solved_stickers, AppTheme, BleUiState, CoachMode, CubeGyroPayload, CubeMovePayload,
+    CubeStateSyncPayload, CubeTelemetryPayload, ScrambleStateDto, ScrambleTokenDto, SolveEntry,
+    SolveReportDto, TimerState, UiTab,
 };
 use tauri_bridge::{
     invoke_clear_active_session, invoke_create_session, invoke_delete_solve,
@@ -61,6 +62,11 @@ fn App() -> impl IntoView {
     });
     let (ble, set_ble) = signal(BleUiState::default());
     let (scramble, set_scramble) = signal(ScrambleStateDto::default());
+    let (scramble_tokens, set_scramble_tokens) = signal(Vec::<ScrambleTokenDto>::new());
+    let (gyro_transform, set_gyro_transform) = signal(
+        "matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1)".to_string(),
+    );
+    let (has_gyro, set_has_gyro) = signal(false);
     let (elapsed_ms, set_elapsed_ms) = signal(0_u64);
     let (is_running, set_is_running) = signal(false);
     let (current_phase, set_current_phase) = signal("Scramble".to_string());
@@ -218,6 +224,67 @@ fn App() -> impl IntoView {
             on_keydown.forget();
             on_keyup.forget();
         }
+    }
+
+    // Suscripción a `cube-gyro`
+    {
+        leptos::task::spawn_local(async move {
+            let _ = listen_event::<CubeGyroPayload, _>("cube-gyro", move |payload| {
+                let w = payload.w as f64;
+                let x = payload.x as f64;
+                let y = payload.y as f64;
+                let z = payload.z as f64;
+                let xx = x * x;
+                let yy = y * y;
+                let zz = z * z;
+                let xy = x * y;
+                let xz = x * z;
+                let yz = y * z;
+                let wx = w * x;
+                let wy = w * y;
+                let wz = w * z;
+
+                let r00 = 1.0 - 2.0 * (yy + zz);
+                let r01 = 2.0 * (xy - wz);
+                let r02 = 2.0 * (xz + wy);
+
+                let r10 = 2.0 * (xy + wz);
+                let r11 = 1.0 - 2.0 * (xx + zz);
+                let r12 = 2.0 * (yz - wx);
+
+                let r20 = 2.0 * (xz - wy);
+                let r21 = 2.0 * (yz + wx);
+                let r22 = 1.0 - 2.0 * (xx + yy);
+
+                let mat = format!(
+                    "matrix3d({:.6},{:.6},{:.6},0,{:.6},{:.6},{:.6},0,{:.6},{:.6},{:.6},0,0,0,0,1)",
+                    r00, r10, r20,
+                    r01, r11, r21,
+                    r02, r12, r22
+                );
+                set_gyro_transform.set(mat);
+                set_has_gyro.set(true);
+            })
+            .await;
+        });
+    }
+
+    // Suscripción a `cube-state-sync`
+    {
+        leptos::task::spawn_local(async move {
+            let _ = listen_event::<CubeStateSyncPayload, _>("cube-state-sync", move |payload| {
+                if payload.facelets.len() == 54 {
+                    set_stickers.set(payload.facelets);
+                }
+                set_scramble_tokens.set(payload.scramble_tokens);
+                if payload.is_scramble_done {
+                    set_scramble.update(|s| {
+                        s.is_scrambled_ready = true;
+                    });
+                }
+            })
+            .await;
+        });
     }
 
     // Suscripción a `scramble-updated`
@@ -635,6 +702,10 @@ fn App() -> impl IntoView {
                     />
                     <CenterTelemetryPanel
                         scramble=scramble
+                        scramble_tokens=scramble_tokens
+                        gyro_transform=gyro_transform
+                        has_gyro=has_gyro
+                        set_has_gyro=set_has_gyro
                         on_next_scramble=on_next_scramble
                         on_prev_scramble=on_prev_scramble
                         elapsed_ms=elapsed_ms

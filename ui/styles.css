@@ -520,7 +520,7 @@ body {
   color: var(--accent-cyan);
 }
 
-/* 2D Unfolded 54-Sticker Cube Net */
+/* 3D Rubik's Cube Styles */
 .cube-net-wrapper {
   display: flex;
   justify-content: center;
@@ -531,30 +531,61 @@ body {
   border-radius: 8px;
 }
 
-.cube-net {
-  display: grid;
-  grid-template-columns: repeat(4, auto);
-  grid-template-rows: repeat(3, auto);
-  gap: 6px;
+.cube-3d-scene {
+  perspective: 700px;
+  width: 170px;
+  height: 170px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 0 auto;
+  cursor: grab;
+  user-select: none;
 }
 
-.cube-face {
+.cube-3d-scene:active {
+  cursor: grabbing;
+}
+
+.cube-3d {
+  width: 120px;
+  height: 120px;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 60ms linear;
+}
+
+.cube-face-3d {
+  position: absolute;
+  width: 120px;
+  height: 120px;
   display: grid;
-  grid-template-columns: repeat(3, 20px);
-  grid-template-rows: repeat(3, 20px);
-  gap: 2px;
-  padding: 3px;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 3px;
+  padding: 6px;
   background: var(--cube-face-bg);
-  border-radius: 5px;
   border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.4);
+  backface-visibility: visible;
 }
 
-.sticker {
-  width: 20px;
-  height: 20px;
-  border-radius: 3px;
+.sticker-3d {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
   border: 1px solid rgba(0, 0, 0, 0.45);
   transition: background-color 0.08s ease;
+}
+
+.cube-3d-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
 }
 
 /* CFOP Breakdown Bars */
@@ -688,15 +719,31 @@ body {
   transition: all 0.12s ease;
 }
 
-.scramble-move.done {
+.scramble-move.done,
+.scramble-move.completed {
   color: var(--accent-green);
-  opacity: 0.45;
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.scramble-move.half-turn {
+  color: var(--accent-contrast);
+  background: var(--accent-primary);
+  border: 1px solid var(--accent-cyan);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
 }
 
 .scramble-move.current {
   color: var(--accent-contrast);
   background: var(--accent-primary);
   box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+.scramble-move.correction {
+  color: var(--badge-red-text);
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.25);
 }
 
 .scramble-move.pending {

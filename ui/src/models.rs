@@ -34,6 +34,33 @@ pub struct ScrambleStateDto {
     pub is_reviewing_previous: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TokenState {
+    Completed,
+    HalfTurn,
+    Current,
+    Correction,
+    Pending,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScrambleTokenDto {
+    pub token: String,
+    pub state: TokenState,
+    #[serde(default)]
+    pub remaining: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CubeStateSyncPayload {
+    pub facelets: Vec<String>,
+    pub scramble_tokens: Vec<ScrambleTokenDto>,
+    #[serde(default)]
+    pub is_scramble_done: bool,
+    #[serde(default)]
+    pub is_solved: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CubeMovePayload {
     pub move_notation: String,
@@ -53,6 +80,15 @@ pub struct CubeTelemetryPayload {
     pub battery: Option<u8>,
     pub orientation: CubeOrientationDto,
     pub quaternion: [f32; 4],
+    pub timestamp_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CubeGyroPayload {
+    pub w: f32,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
     pub timestamp_ms: u64,
 }
 

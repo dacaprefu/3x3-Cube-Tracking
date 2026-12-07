@@ -8,8 +8,9 @@ use crate::models::{
     calc_ao_n, calc_best_ao_n, calc_pb, compute_radar_scores, compute_time_distribution,
     format_ms_stopwatch, markdown_to_safe_html, phase_label, sticker_hex, AppTheme, BleUiState,
     CfopRadarScores, CoachMode, DistributionStepMode, PhaseMetricsDto, ScrambleStateDto,
-    SolveEntry, SolveReportDto, TimerState, UiTab, AVAILABLE_AO_SIZES,
+    ScrambleTokenDto, SolveEntry, SolveReportDto, TimerState, TokenState, UiTab, AVAILABLE_AO_SIZES,
 };
+use crate::tauri_bridge::{invoke_reset_cube_state, invoke_reset_gyro};
 
 #[component]
 pub fn TopBar(
@@ -443,25 +444,122 @@ pub fn LeftSessionPanel(
 }
 
 #[component]
-fn CubeFaceGrid(stickers: ReadSignal<Vec<String>>, face_index: usize) -> impl IntoView {
-    let start = face_index * 9;
-    view! {
-        <div class="cube-face">
-            {(0..9)
-                .map(|offset| {
+fn Cube3dView(
+    stickers: ReadSignal<Vec<String>>,
+    gyro_transform: ReadSignal<String>,
+    has_gyro: ReadSignal<bool>,
+    set_has_gyro: WriteSignal<bool>,
+) -> impl IntoView {
+    let (pitch, set_pitch) = signal(-25.0_f64);
+    let (yaw, set_yaw) = signal(-35.0_f64);
+    let (is_dragging, set_is_dragging) = signal(false);
+    let last_pos = std::rc::Rc::new(std::cell::Cell::new((0.0_f64, 0.0_f64)));
+
+    let lp_down = last_pos.clone();
+    let on_mousedown = move |e: web_sys::MouseEvent| {
+        set_has_gyro.set(false);
+        set_is_dragging.set(true);
+        lp_down.set((e.client_x() as f64, e.client_y() as f64));
+    };
+
+    let lp_move = last_pos.clone();
+    let on_mousemove = move |e: web_sys::MouseEvent| {
+        if is_dragging.get_untracked() {
+            let (lx, ly) = lp_move.get();
+            let cx = e.client_x() as f64;
+            let cy = e.client_y() as f64;
+            let dx = cx - lx;
+            let dy = cy - ly;
+            lp_move.set((cx, cy));
+            set_yaw.update(|y| *y += dx * 0.5);
+            set_pitch.update(|p| *p -= dy * 0.5);
+        }
+    };
+
+    let on_mouseup = move |_| {
+        set_is_dragging.set(false);
+    };
+
+    let on_mouseleave = move |_| {
+        set_is_dragging.set(false);
+    };
+
+    let render_face = move |face_idx: usize, transform: &'static str| {
+        let start = face_idx * 9;
+        view! {
+            <div class="cube-face-3d" style=transform>
+                {(0..9).map(move |offset| {
                     let idx = start + offset;
                     view! {
                         <div
-                            class="sticker"
+                            class="sticker-3d"
                             style=move || {
                                 let list = stickers.get();
-                                let color_name = list.get(idx).map(String::as_str).unwrap_or("");
-                                format!("background-color: {};", sticker_hex(color_name))
+                                let color = list.get(idx).map(String::as_str).unwrap_or("");
+                                format!("background-color: {};", sticker_hex(color))
                             }
                         ></div>
                     }
-                })
-                .collect_view()}
+                }).collect_view()}
+            </div>
+        }
+    };
+
+    view! {
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%;">
+            <div
+                class="cube-3d-scene"
+                on:mousedown=on_mousedown
+                on:mousemove=on_mousemove
+                on:mouseup=on_mouseup
+                on:mouseleave=on_mouseleave
+            >
+                <div
+                    class="cube-3d"
+                    style=move || {
+                        let t = if has_gyro.get() {
+                            gyro_transform.get()
+                        } else {
+                            format!("rotateX({}deg) rotateY({}deg)", pitch.get(), yaw.get())
+                        };
+                        format!("transform: {};", t)
+                    }
+                >
+                    {render_face(0, "transform: rotateX(90deg) translateZ(60px);")}
+                    {render_face(1, "transform: rotateX(-90deg) translateZ(60px);")}
+                    {render_face(2, "transform: translateZ(60px);")}
+                    {render_face(3, "transform: rotateY(180deg) translateZ(60px);")}
+                    {render_face(4, "transform: rotateY(-90deg) translateZ(60px);")}
+                    {render_face(5, "transform: rotateY(90deg) translateZ(60px);")}
+                </div>
+            </div>
+            <div class="cube-3d-controls">
+                <button
+                    class="btn"
+                    style="padding: 4px 10px; font-size: 11px;"
+                    on:click=move |_| {
+                        set_has_gyro.set(false);
+                        set_pitch.set(-25.0);
+                        set_yaw.set(-35.0);
+                        leptos::task::spawn_local(async move {
+                            let _ = invoke_reset_gyro().await;
+                        });
+                    }
+                >
+                    "Reiniciar Giroscopio"
+                </button>
+                <button
+                    class="btn"
+                    style="padding: 4px 10px; font-size: 11px;"
+                    on:click=move |_| {
+                        leptos::task::spawn_local(async move {
+                            let _ = invoke_reset_cube_state().await;
+                        });
+                    }
+                >
+                    "Reiniciar Cubo (Resuelto)"
+                </button>
+            </div>
         </div>
     }
 }
@@ -591,6 +689,10 @@ fn CfopRadarChart(scores: Signal<CfopRadarScores>, mode_label: Signal<String>) -
 #[component]
 pub fn CenterTelemetryPanel(
     scramble: ReadSignal<ScrambleStateDto>,
+    scramble_tokens: ReadSignal<Vec<ScrambleTokenDto>>,
+    gyro_transform: ReadSignal<String>,
+    has_gyro: ReadSignal<bool>,
+    set_has_gyro: WriteSignal<bool>,
     on_next_scramble: Callback<()>,
     on_prev_scramble: Callback<()>,
     elapsed_ms: ReadSignal<u64>,
@@ -665,22 +767,45 @@ pub fn CenterTelemetryPanel(
 
                 <div class="scramble-moves">
                     {move || {
-                        let st = scramble.get();
-                        if st.moves.is_empty() {
-                            return view! { <span class="scramble-move pending">"Generando scramble..."</span> }.into_any();
+                        let tokens = scramble_tokens.get();
+                        if tokens.is_empty() {
+                            let st = scramble.get();
+                            if st.moves.is_empty() {
+                                return view! { <span class="scramble-move pending">"Generando scramble..."</span> }.into_any();
+                            }
+                            return st.moves
+                                .into_iter()
+                                .enumerate()
+                                .map(|(idx, mv)| {
+                                    let class_name = if st.is_scrambled_ready || idx < st.completed_count {
+                                        "scramble-move completed"
+                                    } else if idx == st.completed_count {
+                                        "scramble-move current"
+                                    } else {
+                                        "scramble-move pending"
+                                    };
+                                    view! { <span class=class_name>{mv}</span> }
+                                })
+                                .collect_view()
+                                .into_any();
                         }
-                        st.moves
+                        tokens
                             .into_iter()
-                            .enumerate()
-                            .map(|(idx, mv)| {
-                                let class_name = if st.is_scrambled_ready || idx < st.completed_count {
-                                    "scramble-move done"
-                                } else if idx == st.completed_count {
-                                    "scramble-move current"
-                                } else {
-                                    "scramble-move pending"
+                            .map(|tok| {
+                                let (class_name, display_text) = match tok.state {
+                                    TokenState::Completed => ("scramble-move completed", tok.token.clone()),
+                                    TokenState::HalfTurn => {
+                                        let text = match tok.remaining {
+                                            Some(rem) => format!("{} ({})", tok.token, rem),
+                                            None => tok.token.clone(),
+                                        };
+                                        ("scramble-move half-turn", text)
+                                    }
+                                    TokenState::Current => ("scramble-move current", tok.token.clone()),
+                                    TokenState::Correction => ("scramble-move correction", tok.token.clone()),
+                                    TokenState::Pending => ("scramble-move pending", tok.token.clone()),
                                 };
-                                view! { <span class=class_name>{mv}</span> }
+                                view! { <span class=class_name>{display_text}</span> }
                             })
                             .collect_view()
                             .into_any()
@@ -749,22 +874,12 @@ pub fn CenterTelemetryPanel(
             </div>
 
             <div class="cube-net-wrapper">
-                <div class="cube-net">
-                    <div></div>
-                    <CubeFaceGrid stickers=stickers face_index=0 />
-                    <div></div>
-                    <div></div>
-
-                    <CubeFaceGrid stickers=stickers face_index=4 />
-                    <CubeFaceGrid stickers=stickers face_index=2 />
-                    <CubeFaceGrid stickers=stickers face_index=5 />
-                    <CubeFaceGrid stickers=stickers face_index=3 />
-
-                    <div></div>
-                    <CubeFaceGrid stickers=stickers face_index=1 />
-                    <div></div>
-                    <div></div>
-                </div>
+                <Cube3dView
+                    stickers=stickers
+                    gyro_transform=gyro_transform
+                    has_gyro=has_gyro
+                    set_has_gyro=set_has_gyro
+                />
             </div>
 
             <div class="cfop-analytics-split">

@@ -111,6 +111,14 @@ pub async fn invoke_export_session(solves: &[serde_json::Value]) -> Result<Strin
         .ok_or_else(|| "Respuesta inválida al exportar Excel".to_string())
 }
 
+pub async fn invoke_reset_gyro() -> Result<(), String> {
+    invoke_no_args("reset_gyro").await.map(|_| ())
+}
+
+pub async fn invoke_reset_cube_state() -> Result<(), String> {
+    invoke_no_args("reset_cube_state").await.map(|_| ())
+}
+
 pub async fn listen_event<T, F>(event_name: &str, mut on_payload: F) -> Result<(), String>
 where
     T: DeserializeOwned + 'static,
