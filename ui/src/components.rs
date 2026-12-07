@@ -39,9 +39,9 @@ pub fn TopBar(
                     <span>
                         {move || {
                             if ble.get().connected {
-                                "GAN i4 Conectado"
+                                "GANi4_E7D6 Conectado"
                             } else {
-                                "GAN i4 Desconectado"
+                                "GANi4_E7D6 Desconectado"
                             }
                         }}
                     </span>

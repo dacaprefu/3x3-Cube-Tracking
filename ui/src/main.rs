@@ -230,6 +230,9 @@ fn App() -> impl IntoView {
     {
         leptos::task::spawn_local(async move {
             let _ = listen_event::<CubeGyroPayload, _>("cube-gyro", move |payload| {
+                set_ble.update(|b| {
+                    b.connected = true;
+                });
                 let w = payload.w as f64;
                 let x = payload.x as f64;
                 let y = payload.y as f64;
@@ -302,6 +305,9 @@ fn App() -> impl IntoView {
         let last_perf_move = Rc::clone(&last_event_perf);
         leptos::task::spawn_local(async move {
             let _ = listen_event::<CubeMovePayload, _>("cube-move", move |payload| {
+                set_ble.update(|b| {
+                    b.connected = true;
+                });
                 let current_perf = now_ms();
                 if let Some(prev) = last_perf_move.get() {
                     let delta = (current_perf - prev).max(0.0) as u64;
@@ -331,6 +337,19 @@ fn App() -> impl IntoView {
                     set_is_running.set(false);
                     set_timer_start_perf.set(None);
                     set_timer_state.set(TimerState::Stopped);
+                }
+            })
+            .await;
+        });
+    }
+
+    {
+        leptos::task::spawn_local(async move {
+            let _ = listen_event::<serde_json::Value, _>("ble-status", move |payload| {
+                if let Some(conn) = payload.get("connected").and_then(|v| v.as_bool()) {
+                    set_ble.update(|b| {
+                        b.connected = conn;
+                    });
                 }
             })
             .await;

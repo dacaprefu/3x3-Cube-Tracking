@@ -124,10 +124,19 @@ where
     T: DeserializeOwned + 'static,
     F: FnMut(T) + 'static,
 {
+    let event_name_str = event_name.to_string();
     let closure = Closure::wrap(Box::new(move |event_obj: JsValue| {
         if let Ok(payload_val) = js_sys::Reflect::get(&event_obj, &JsValue::from_str("payload")) {
-            if let Ok(parsed) = serde_wasm_bindgen::from_value::<T>(payload_val) {
-                on_payload(parsed);
+            match serde_wasm_bindgen::from_value::<T>(payload_val) {
+                Ok(parsed) => {
+                    on_payload(parsed);
+                }
+                Err(err) => {
+                    web_sys::console::error_1(&JsValue::from_str(&format!(
+                        "Error deserializing event {}: {:?}",
+                        event_name_str, err
+                    )));
+                }
             }
         }
     }) as Box<dyn FnMut(JsValue)>);
